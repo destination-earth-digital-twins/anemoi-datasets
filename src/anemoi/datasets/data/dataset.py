@@ -172,6 +172,12 @@ class Dataset:
             bbox = kwargs.pop("area")
             return Cropping(self, bbox)._subset(**kwargs).mutate()
 
+        if "mask" in kwargs:
+            from .masked import Masked
+
+            bbox = kwargs.pop("mask")
+            return Masked(self, bbox)._subset(**kwargs).mutate()
+
         if "number" in kwargs or "numbers" in kwargs or "member" in kwargs or "members" in kwargs:
             from .ensemble import Number
 

@@ -13,7 +13,7 @@ from functools import cached_property
 
 import numpy as np
 
-from ..grids import cropping_mask
+from ..grids import cropping_mask, cutout_mask
 from .dataset import Dataset
 from .debug import Node
 from .debug import debug_indexing
@@ -22,6 +22,7 @@ from .indexing import apply_index_to_slices_changes
 from .indexing import expand_list_indexing
 from .indexing import index_to_slices
 from .indexing import update_tuple
+from .misc import _open
 
 LOG = logging.getLogger(__name__)
 
@@ -30,7 +31,22 @@ class Masked(Forwards):
     def __init__(self, forward, mask):
         super().__init__(forward)
         assert len(forward.shape) == 4, "Grids must be 1D for now"
-        self.mask = mask
+        if isinstance(mask, str):
+            lam = _open(mask)
+            self.mask = np.ones(self.forward.shape[-1], dtype=bool)
+            global_overlap_mask = cutout_mask(
+                lam.latitudes,
+                lam.longitudes,
+                self.forward.latitudes,
+                self.forward.longitudes,
+                plot=False,
+                min_distance_km=20,
+                cropping_distance=2.0,
+                neighbours=5,
+                )
+            self.mask[~global_overlap_mask] = False
+        else:
+            self.mask = mask
         self.axis = 3
 
         self.mask_name = f"{self.__class__.__name__.lower()}_mask"
@@ -72,6 +88,14 @@ class Masked(Forwards):
     def collect_supporting_arrays(self, collected, *path):
         super().collect_supporting_arrays(collected, *path)
         collected.append((path, self.mask_name, self.mask))
+    
+        
+    def tree(self):
+        return Node(self, [self.forward.tree()], mask=self.mask)
+
+    @property
+    def grids(self):
+        return (self.shape[-1],)
 
 
 class Thinning(Masked):
